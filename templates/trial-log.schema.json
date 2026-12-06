@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "试验日志输入（技能增益审计）",
+  "description": "顶层为 trials 数组或 {\"trials\": [...]}。每行 = 一次 run。score 兼容 0/1 或 0-100（自动归一）。",
+  "oneOf": [
+    {"type": "array"},
+    {
+      "type": "object",
+      "required": ["trials"],
+      "properties": {"trials": {"type": "array"}}
+    }
+  ],
+  "items": {
+    "type": "object",
+    "required": ["config", "task", "score"],
+    "properties": {
+      "config": {"type": "string", "description": "条件标签，如 with_skill / without_skill（用 --with-label/--without-label 指定）"},
+      "task": {"type": "string", "description": "任务标识"},
+      "run": {"type": ["integer", "null"], "description": "同任务内配对序号；省略则按出现顺序配对"},
+      "score": {"type": "number", "minimum": 0, "maximum": 100, "description": "通过率 0-1 或 0-100"}
+    }
+  }
+}

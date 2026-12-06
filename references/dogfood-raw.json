@@ -1,0 +1,227 @@
+{
+  "_version": "1.0.3 (P2-1/P2-2 修复后重生成)",
+  "A": {
+    "meta": {
+      "seed": 42,
+      "alpha": 0.05,
+      "min_runs": 30,
+      "holdout_frac": 0.2,
+      "shuffles": 1000,
+      "with_label": "with_skill",
+      "without_label": "without_skill",
+      "note": "阈值/最小样本/三档规则为工程实现，非论文结论（见 references/engineering-decisions.md）"
+    },
+    "data_quality": {
+      "cells": 50,
+      "n_with_runs": 1500,
+      "n_without_runs": 1500,
+      "capped_cells_with_all_pass": [],
+      "floored_cells_without_all_pass": [],
+      "flags": []
+    },
+    "pooled": {
+      "n_paired": 1500,
+      "mean_diff": 0.33,
+      "z": 19.504530364909446,
+      "p_one_sided": 0.0
+    },
+    "multiple_testing": {
+      "method": "holm-bonferroni（单侧配对 z，按任务单元）",
+      "cells_tested": 50,
+      "significant_cells": 21,
+      "note": null
+    },
+    "gate": {
+      "tau": 0.16666666666666666,
+      "selected_decision_cells": 5,
+      "lift_log": 0.4866666666666667,
+      "cf_median": 0.2111111111111111,
+      "cf_mean": 0.22056069564694566,
+      "cf_positive_frac": 1.0,
+      "note": null
+    },
+    "holdout": {
+      "n_holdout_cells": 10,
+      "stats": {
+        "n_paired": 60,
+        "mean_diff": 0.35,
+        "z": 4.697733726380143,
+        "p_one_sided": 1.3153203630711374e-06
+      },
+      "note": "门控 τ 应用于留出单元",
+      "fail_closed_note": null
+    },
+    "verdict": "可信",
+    "evidence": [
+      "决策集全量配对增益 33.0pp（z=19.50, p=0 < 0.05）",
+      "留出集（10 单元，未参与拟合与决策）增益 35.0pp，p=1.32e-06 < 0.05，显著提升",
+      "反事实打乱增益中位数 21.1pp < 阈值 max(2pp, 0.5×日志增益)，未触发噪声警报",
+      "Holm-Bonferroni 校正后 21/50 单元达到任务级显著（多重比较防护口径，仅作参考；全局与留出集显著性已独立通过）"
+    ],
+    "disclaimer": "边界声明：本技能证伪不背书。'可信'=该效果声明通过统计体检，不等于证明技能机制有效；'存疑（噪声）'=增益不可归因于技能，不等于门控策略有害；'无法判定'=证据不足，不得硬算显著性。打乱标签反事实能揭穿检测不到效应时的虚假提升，但不能证明技能机制有效。合成数据验证只证明方法可跑通，未做真实数据复现。"
+  },
+  "B": {
+    "meta": {
+      "seed": 42,
+      "alpha": 0.05,
+      "min_runs": 30,
+      "holdout_frac": 0.2,
+      "shuffles": 1000,
+      "with_label": "with_skill",
+      "without_label": "without_skill",
+      "note": "阈值/最小样本/三档规则为工程实现，非论文结论（见 references/engineering-decisions.md）"
+    },
+    "data_quality": {
+      "cells": 50,
+      "n_with_runs": 1500,
+      "n_without_runs": 1500,
+      "capped_cells_with_all_pass": [],
+      "floored_cells_without_all_pass": [],
+      "flags": []
+    },
+    "pooled": {
+      "n_paired": 1500,
+      "mean_diff": -0.029333333333333333,
+      "z": -1.7431600741174218,
+      "p_one_sided": 0.9593471712861009
+    },
+    "multiple_testing": {
+      "method": "holm-bonferroni（单侧配对 z，按任务单元）",
+      "cells_tested": 50,
+      "significant_cells": 0,
+      "note": null
+    },
+    "gate": {
+      "tau": 0.23333333333333334,
+      "selected_decision_cells": 4,
+      "lift_log": 0.09166666666666667,
+      "cf_median": 0.13333333333333333,
+      "cf_mean": 0.12993127748107047,
+      "cf_positive_frac": 0.991,
+      "note": null
+    },
+    "holdout": {
+      "n_holdout_cells": 10,
+      "stats": {
+        "n_paired": 300,
+        "mean_diff": -0.03333333333333333,
+        "z": -0.9282626360254532,
+        "p_one_sided": 0.8233643246925173
+      },
+      "note": "门控 τ 在留出单元选中 0 个（留出池未命中门控条件），回退为整体留出池检验",
+      "fail_closed_note": null
+    },
+    "verdict": "存疑（噪声）",
+    "evidence": [
+      "打乱条件标签（消除技能效应）后，门控日志增益中位数仍达 13.3pp，≥ 阈值 max(2pp, 0.5×日志增益=4.6pp)",
+      "1000 次打乱中 99% 给出正增益（均值回归/选择偏差的指纹）",
+      "门控增益不可归因于技能本身（可能来自选择偏差/均值回归/过拟合）；这不是'技能有害'的断言"
+    ],
+    "disclaimer": "边界声明：本技能证伪不背书。'可信'=该效果声明通过统计体检，不等于证明技能机制有效；'存疑（噪声）'=增益不可归因于技能，不等于门控策略有害；'无法判定'=证据不足，不得硬算显著性。打乱标签反事实能揭穿检测不到效应时的虚假提升，但不能证明技能机制有效。合成数据验证只证明方法可跑通，未做真实数据复现。"
+  },
+  "C": {
+    "meta": {
+      "seed": 42,
+      "alpha": 0.05,
+      "min_runs": 30,
+      "holdout_frac": 0.2,
+      "shuffles": 1000,
+      "with_label": "with_skill",
+      "without_label": "without_skill",
+      "note": "阈值/最小样本/三档规则为工程实现，非论文结论（见 references/engineering-decisions.md）"
+    },
+    "data_quality": {
+      "cells": 50,
+      "n_with_runs": 100,
+      "n_without_runs": 100,
+      "capped_cells_with_all_pass": [
+        "task_01",
+        "task_02",
+        "task_04",
+        "task_05",
+        "task_14",
+        "task_26",
+        "task_28",
+        "task_30",
+        "task_32",
+        "task_33",
+        "task_38",
+        "task_40",
+        "task_41",
+        "task_42",
+        "task_43",
+        "task_45",
+        "task_46"
+      ],
+      "floored_cells_without_all_pass": [
+        "task_36"
+      ],
+      "flags": []
+    },
+    "pooled": {
+      "n_paired": 100,
+      "mean_diff": 0.26,
+      "z": 3.763881996162077,
+      "p_one_sided": 8.3647925905872e-05
+    },
+    "multiple_testing": {
+      "method": "holm-bonferroni（单侧配对 z，按任务单元）",
+      "cells_tested": 50,
+      "significant_cells": 7,
+      "note": "computed_under_fail_closed=true：样本不足（每条件 < min_runs），本节统计量仅供参考，禁止据此推断；判定以 fail-closed「无法判定」为准"
+    },
+    "gate": {
+      "tau": 0.0,
+      "selected_decision_cells": 17,
+      "lift_log": 0.47058823529411764,
+      "cf_median": 0.38461538461538464,
+      "cf_mean": 0.372275390731989,
+      "cf_positive_frac": 1.0,
+      "note": "computed_under_fail_closed=true：样本不足（每条件 < min_runs），本节统计量仅供参考，禁止据此推断；判定以 fail-closed「无法判定」为准"
+    },
+    "holdout": {
+      "n_holdout_cells": 10,
+      "stats": {
+        "n_paired": 6,
+        "mean_diff": 0.6666666666666666,
+        "z": 3.1622776554249623,
+        "p_one_sided": 0.0007827011417518293
+      },
+      "note": "门控 τ 应用于留出单元",
+      "fail_closed_note": "computed_under_fail_closed=true：样本不足（每条件 < min_runs），本节统计量仅供参考，禁止据此推断；判定以 fail-closed「无法判定」为准"
+    },
+    "verdict": "无法判定",
+    "evidence": [
+      "fail-closed：样本不足——50/50 单元每条件 run 数 < 30（论文 ≤3 次/条件是反面教材；本技能要求 ≥30，工程值）",
+      "受影响单元示例: task_00, task_01, task_02, task_03, task_04, task_05, task_06, task_07, task_08, task_09"
+    ],
+    "disclaimer": "边界声明：本技能证伪不背书。'可信'=该效果声明通过统计体检，不等于证明技能机制有效；'存疑（噪声）'=增益不可归因于技能，不等于门控策略有害；'无法判定'=证据不足，不得硬算显著性。打乱标签反事实能揭穿检测不到效应时的虚假提升，但不能证明技能机制有效。合成数据验证只证明方法可跑通，未做真实数据复现。"
+  },
+  "seed_stability": [
+    {
+      "seed": 1,
+      "A": "可信",
+      "B": "存疑（噪声）"
+    },
+    {
+      "seed": 7,
+      "A": "可信",
+      "B": "存疑（噪声）"
+    },
+    {
+      "seed": 123,
+      "A": "可信",
+      "B": "存疑（噪声）"
+    },
+    {
+      "seed": 999,
+      "A": "可信",
+      "B": "存疑（噪声）"
+    },
+    {
+      "seed": 2026,
+      "A": "可信",
+      "B": "存疑（噪声）"
+    }
+  ]
+}
