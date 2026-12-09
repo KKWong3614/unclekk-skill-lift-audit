@@ -1,4 +1,4 @@
-﻿# 安全审计记录（skills-security-check，2026-12-01）
+# 安全审计记录（skills-security-check，2026-12-01）
 
 对象：`scripts/lift_audit.py`（唯一可执行资产；templates/references/SKILL.md 为纯文档）
 

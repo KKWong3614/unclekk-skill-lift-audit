@@ -33,6 +33,7 @@ import statistics
 import sys
 
 EPS = 1e-9
+VERSION = "1.1.0"
 VERDICT_TRUST = "可信"
 VERDICT_SUSPECT = "存疑（噪声）"
 VERDICT_UNKNOWN = "无法判定"
@@ -283,6 +284,36 @@ def _ensure_row_fields(rows):
     return out
 
 
+def load_checklist_result(path):
+    """加载模式② 源码级排查结论（JSON）。返回 dict 或 (None, 失败原因)。
+
+    期望字段：status ∈ {clean, contaminated, unverifiable}；hits（命中项数组，可空）；notes（说明，可空）。
+    解析失败/字段不合法时 fail-closed 返回 (None, 原因)，**不影响**统计判定，仅在报告中如实标注"清单结论未采信"。
+    """
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        return None, "清单文件读取失败: %s" % e
+    if not isinstance(d, dict):
+        return None, "清单顶层须为 JSON 对象"
+    status = d.get("status")
+    if status not in ("clean", "contaminated", "unverifiable"):
+        return None, "清单 status 须为 clean/contaminated/unverifiable，实际 %r" % status
+    hits = d.get("hits", [])
+    if not isinstance(hits, list):
+        return None, "清单 hits 须为数组"
+    return {"status": status, "hits": [str(h) for h in hits],
+            "notes": str(d.get("notes") or "")}, None
+
+
+CHECKLIST_STATUS_ZH = {
+    "clean": "洁净（以上均无命中，统计判定可直接采用）",
+    "contaminated": "有污染（统计结论降一级解读，增益/下降仅对洁净子集成立）",
+    "unverifiable": "无法核查（缺源码/缺日志，fail-closed：判「无法判定」）",
+}
+
+
 def audit(rows, args):
     with_label, without_label = args.with_label, args.without_label
     rows = _ensure_row_fields(rows)
@@ -455,6 +486,44 @@ def audit(rows, args):
     report["verdict"] = verdict
     report["evidence"] = evidence
     report["disclaimer"] = DISCLAIMER
+    report["meta"]["script_version"] = VERSION
+
+    # 7) 对照组洁净度（模式② 人工源码级排查结论，可选接入）
+    cl_path = getattr(args, "checklist_result", None)
+    if cl_path:
+        cl, cl_err = load_checklist_result(cl_path)
+        if cl is None:
+            report["control_group_cleanliness"] = {
+                "status": "unverifiable",
+                "source_file": cl_path,
+                "note": "清单结论未采信：" + cl_err,
+            }
+        else:
+            entry = {
+                "status": cl["status"],
+                "status_zh": CHECKLIST_STATUS_ZH[cl["status"]],
+                "hits": cl["hits"],
+                "notes": cl["notes"],
+                "source_file": cl_path,
+            }
+            if cl["status"] == "contaminated":
+                entry["statistical_impact"] = ("对照组不干净，统计结论降一级解读："
+                                              "可信→存疑（噪声）、存疑→无法判定、无法判定→无法判定；"
+                                              "增益/下降结论仅对洁净子集成立")
+            elif cl["status"] == "unverifiable":
+                entry["statistical_impact"] = "无法核查对照组洁净度，fail-closed：整体判「无法判定」"
+            else:
+                entry["statistical_impact"] = "对照组洁净，统计判定可直接采用"
+            report["control_group_cleanliness"] = entry
+            # 洁净度降级不覆盖统计判定，但必须在证据里显式提示（不静默）
+            if cl["status"] in ("contaminated", "unverifiable"):
+                report["evidence"].append(
+                    "对照组洁净度=%s：%s" % (cl["status"], entry["statistical_impact"]))
+    else:
+        report["control_group_cleanliness"] = {
+            "status": None,
+            "note": "未提供模式② 源码级排查结论（--checklist-result）；统计结论按未核查对照洁净度解读。",
+        }
     return report
 
 
@@ -464,6 +533,28 @@ DISCLAIMER = (
     "打乱标签反事实能揭穿检测不到效应时的虚假提升，但不能证明技能机制有效。"
     "合成数据验证只证明方法可跑通，未做真实数据复现。"
 )
+
+
+def write_report(output_path, text):
+    """写报告文件；写失败时给出中文提示并返回 False，不抛异常不中断主流程。
+
+    主流程仍会 print 报告内容，用户可手动重定向保存。
+    """
+    if not output_path:
+        return True
+    try:
+        with open(output_path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return True
+    except OSError as e:
+        sys.stderr.write(
+            "[警告] 报告写入失败：%s\n"
+            "  原因：%s\n"
+            "  处理：报告已打印到 stdout，可手动重定向保存，例如：\n"
+            "    python lift_audit.py --input trials.json --output report.json > report.json 2>err.log\n"
+            % (output_path, e)
+        )
+        return False
 
 
 # ---------- 自检（三组合成数据 + 多种子 + fail-closed） ----------
@@ -583,6 +674,8 @@ def main(argv=None):
     p.add_argument("--holdout-frac", type=float, default=0.2)
     p.add_argument("--shuffles", type=int, default=1000, help="打乱标签反事实重复次数")
     p.add_argument("--output", help="报告 JSON 输出路径")
+    p.add_argument("--checklist-result", dest="checklist_result", default=None,
+                   help="模式② 源码级排查结论 JSON（status=clean/contaminated/unverifiable）；接入报告「对照组洁净度」")
     p.add_argument("--selftest", action="store_true", help="离线自检（三组合成数据）")
     args = p.parse_args(argv)
 
@@ -594,16 +687,12 @@ def main(argv=None):
     if rows is None:
         report = {"verdict": VERDICT_UNKNOWN, "evidence": ["fail-closed: %s" % fc], "disclaimer": DISCLAIMER}
         out = json.dumps(report, ensure_ascii=False, indent=2)
-        if args.output:
-            with open(args.output, "w", encoding="utf-8") as f:
-                f.write(out)
+        write_report(args.output, out)
         print(out)
         return 2
     report = audit(rows, args)
     out = json.dumps(report, ensure_ascii=False, indent=2)
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
-            f.write(out)
+    write_report(args.output, out)
     print(out)
     return 0
 

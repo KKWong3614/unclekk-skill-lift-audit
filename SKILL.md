@@ -2,7 +2,7 @@
 name: unclekk-skill-lift-audit
 slug: unclekk-skill-lift-audit
 displayName: UncleKK Skill 增益真实性自检（你的Skill真有用吗？）
-version: 1.0.6
+version: 1.1.0
 summary: >
   用反事实打乱标签 + Holm 多重检验 + 留出集验证，对技能"增益 pp"效果声明做三档判定
   （可信/存疑·噪声/无法判定）的离线统计体检技能；fail-closed，证伪不背书。
@@ -24,6 +24,10 @@ triggers:
   - 被门控/淘汰策略的效果声称要复核
   - 小样本（≤3 run/条件）试验结果解读
   - SkillsBench 类基准复现
+  - 想知道某 benchmark 提升是"真效应"还是"选择偏差/均值回归"
+  - 有人用"门控策略选低分任务再提升"的话术背书技能，要反事实检验
+  - 要给"每条件几次运行才够"定门槛，复现论文留出集/多重检验纪律
+  - 技能评估报告只有一句"提升了 X%"，要它交出证据链与置信口径
 ---
 
 # Skill Lift Audit — 技能增益真实性自检
@@ -68,17 +72,49 @@ python scripts/lift_audit.py --selftest     # 期望 SELFTEST PASS
 | **无法判定** | 样本 < min_runs / 缺字段 / 无显著正向证据 / 留出不显著 | fail-closed，不得硬算显著性 |
 
 ## 最小示例（合成，A 组真增益）
+合法输入（**每单元每条件 ≥ min_runs=30** 才可能进入显著性判定）：
 ```json
-{"trials":[{"config":"with_skill","task":"t0","run":0,"score":1},
-           {"config":"without_skill","task":"t0","run":0,"score":0}]}
+{"trials":[
+  {"config":"with_skill","task":"t0","run":0,"score":1},
+  {"config":"with_skill","task":"t0","run":1,"score":1},
+  {"config":"with_skill","task":"t0","run":2,"score":0},
+  {"config":"without_skill","task":"t0","run":0,"score":0},
+  {"config":"without_skill","task":"t0","run":1,"score":0},
+  {"config":"without_skill","task":"t0","run":2,"score":1}
+]}
 ```
-> 注意：真实判定需每单元每条件 ≥ `min_runs`（默认 30），小样本会 fail-closed 判「无法判定」——
-> 这正是论文"每条件 ≤3 次运行导致 58% 单元不可能下降"的教训落地。
+> 上面 6 行只是**结构示意**（实际每个 task 需每条件 30 行）。少于 min_runs 会 fail-closed 判「无法判定」——
+> 这正是论文"每条件 ≤3 次运行导致 58% 单元不可能下降"的教训落地，不是脚本坏了。
+> 生成一份完整可跑的合成数据看判定：`python scripts/lift_audit.py --selftest`（内含三组）。
+
+**失败/存疑长什么样**（判「存疑（噪声）」时 `evidence` 节选，注意措辞——它说"不可归因"，不说"有害"）：
+```json
+{
+  "verdict": "存疑（噪声）",
+  "evidence": [
+    "打乱条件标签（消除技能效应）后，门控日志增益中位数仍达 13.3pp，≥ 阈值 max(2pp, 0.5×日志增益=4.6pp)",
+    "1000 次打乱中 99% 给出正增益（均值回归/选择偏差的指纹）",
+    "门控增益不可归因于技能本身（可能来自选择偏差/均值回归/过拟合）；这不是'技能有害'的断言"
+  ]
+}
+```
+判「无法判定」则是 fail-closed：`evidence` 会写明卡在哪一关（样本不足 / 缺字段 / 决策集增益本身不显著 / 留出不显著），**不会**硬算显著性。
 
 ## 安全 / 依赖
 - **零三方依赖**：纯 Python 标准库（`random`/`csv`/`json`/`statistics`/`math`）。无 numpy/scipy。
 - 脚本只读输入、只写 `--output`；不联网、不写技能库、密钥不落盘不进日志。
 - 随机全部 `random.Random(seed)`，可复现（`--seed` 默认 42）。
+- 报告写不进目标路径时会打中文警告到 stderr，**不会**静默崩溃；报告同时打印到 stdout，可 `> report.json` 重定向。
+
+## 参数速查（各参数对判定的影响）
+| 参数 | 默认 | 对判定的作用 |
+|---|---|---|
+| `--min-runs` | 30 | 每单元每条件最小 run 数。小于即 fail-closed 判「无法判定」——最关键的参数。 |
+| `--alpha` | 0.05 | 单侧显著性阈值。0.01 更严（更难判可信），0.10 更松。 |
+| `--holdout-frac` | 0.2 | 留出集切分比例。0→无留出集（跳过独立确认）；>0.3 会让决策集变小。 |
+| `--shuffles` | 1000 | 反事实打乱次数。10000+ 结论更稳但耗时约 10×；小值只影响 cf_median 精度，不影响判定方向。 |
+| `--seed` | 42 | 随机种子。换种子只影响打乱顺序，不影响最终判定（selftest 已验证种子 1–2026 结论一致）。 |
+| `--checklist-result` | 无 | 接入模式② 源码级排查结论（`{"status":"contaminated","hits":[...]}`）。污染→报告「对照组洁净度」降级提示。 |
 
 ## 受众
 面向**有基本 CSV/JSON 与命令行基础的新手/小白**即可上手，无需统计学背景；
@@ -113,11 +149,14 @@ python scripts/lift_audit.py --selftest     # 期望 SELFTEST PASS
 - **Q：和 skill-auditor / unclekk-skill-spec 什么区别？** A：它们审代码文档质量与规范合规；
   本技能只审"效果声明统计可信度"，互不替代（详见 `references/boundary.md`）。
 
-## 步数上限与兜底（fail-safe）
-- 单步审计 ≤ 6 个阶段（装载 → 配对 → 全量检验 → 门控拟合 → 反事实 → 判定），
-  每阶段 O(cells × runs)；`--shuffles` 默认 1000 次打乱，约 10⁴–10⁵ 次轻运算。
-- 兜底：任一前置失败（缺字段/样本不足/标签缺失）→ 直接输出「无法判定」+ 证据，不抛异常、不臆造结果。
+## 常见操作错误
+- ❌ 每条件只跑 1–5 次 run → 必判「无法判定」，不是脚本坏了，是 fail-closed 设计。
+- ❌ 忘传 `--with-label`/`--without-label`，输入列名是 `skill_a`/`skill_b` → 标签不匹配判「无法判定」。
+- ❌ 把 `--shuffles 0` 当"跳过反事实"用 → cf_median 为 None，判定仍走，但打乱证据缺失，结论偏弱。
+- ❌ 只跑一次判「可信」就宣布技能有效 → 「可信」只是"通过统计体检"，不等于证明技能有效（DISCLAIMER）。
+- ❌ 判「存疑（噪声）」时说成"技能有害" → 语义完全不同，措辞纪律见三档判定表。
 
+## 步数上限与兜底（fail-safe）
 ## 边界与风险（单列）
 - **0⭐ 新预印本**：arXiv:2611.33943（2026-11-25）无社区背书，价值在测量纪律，禁止写成"权威方法"；
   GitHub 仓 0⭐/MIT 且脚本可能被作者改动，引用时注明核验日期。
@@ -142,3 +181,13 @@ python scripts/lift_audit.py --selftest     # 期望 SELFTEST PASS
   由 0/50 修正为 21/50，字段恢复区分力；主判定口径不变）；P2-2 小样本 fail-closed 分支对
   multiple_testing/gate/holdout 统计量加 `computed_under_fail_closed=true` 标记，禁止据此推断。
   自检无回归（SELFTEST PASS）。审计留痕：`references/independent-review.md`。
+- 1.0.4–1.0.6（2026-12-03，skillhub 发布对齐）：平台侧展示名更新为「你的Skill真有用吗？」；1.0.4 同步改名、
+  1.0.5 对齐 frontmatter 版本、1.0.6 补齐 displayName。判定逻辑载体（`lift_audit.py` + references/templates）
+  与 1.0.3 终审包逐位一致，hermes 终审 APPROVED（0 P0/0 P1）结论平移。
+- 1.1.0（2026-12-09，评测修订）：按第三方评测 4.6/5 报告的扣分点改短板——
+  ① 版本号全量对齐（脚本 `VERSION` 常量 + 报告 meta + changelog + references 引用，消除 1.0.0/1.0.3/1.0.6 混乱）；
+  ② 修「计算方法自相矛盾」：最小示例由 1 run 改为 ≥30 run 的合法示意，并补存疑/无法判定失败样例；
+  ③ 人工清单**接入产出**：新增 `--checklist-result`，把源码级排查结论写入报告「对照组洁净度」节，污染时显式降级提示；
+  ④ **写报告容错**：`--output` 写失败不再硬崩，改中文警告 + 仍打印 stdout + 不中断；
+  ⑤ 补「参数速查」「常见操作错误」两节 + 扩 triggers 触发场景。
+  自检 A/B/C + 缺字段 + 多种子结论无回归（SELFTEST PASS）。

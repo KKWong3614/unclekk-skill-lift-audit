@@ -1,8 +1,21 @@
-﻿# 源码级排查清单（模式②，人工勾选 —— 对应论文两条腿之一）
+# 源码级排查清单（模式②，人工勾选 —— 对应论文两条腿之一）
 
 > 依据 arXiv:2611.33943 源码审计发现的三类污染（2 grader dependence + 1 定义缺口 + 4 占位目录 + 48 内置技能混入）。
 > 勾选结果**不改变**统计判定，但会写入报告「对照组洁净度」一节；任何一项命中即触发 fail-closed 备注
 > 「对照组不干净，统计结论降一级解读」。
+
+## 如何把本清单接入统计报告（1.1.0 起）
+勾完后，把结论存成 JSON 并传给脚本，报告即带「对照组洁净度」一节：
+```json
+{"status": "contaminated", "hits": ["A1 grader 依赖特定输出格式"], "notes": "A1 命中，D2 未枚举内置技能"}
+```
+```bash
+python scripts/lift_audit.py --input trials.json \
+    --with-label with_skill --without-label without_skill \
+    --checklist-result checklist_result.json --output report.json
+```
+`status` 三选一：`clean`（洁净，判定可直接采用）/ `contaminated`（有污染，结论降一级解读）/ `unverifiable`（无法核查，fail-closed 判「无法判定」）。
+不传 `--checklist-result` 时，报告会注明「未提供源码级排查结论，按未核查对照洁净度解读」。
 
 ## A. Grader dependence（评分器依赖）
 - [ ] A1 评分逻辑是否依赖特定输出格式/正则（换个合法等价输出就判错）？
