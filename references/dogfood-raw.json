@@ -1,5 +1,5 @@
 {
-  "_version": "1.0.3 (P2-1/P2-2 修复后重生成；dogfood 数字出自此版，1.1.0 判定逻辑未变)",
+  "_version": "1.0.3 (P2-1/P2-2 修复后重生成；dogfood 数字出自此版，1.1.0 判定逻辑未变；v1.2.0 仅改 dec_sig 口径为 pooled_decision、三档判定结论复跑无回归，见 SKILL.md 变更记录)",
   "A": {
     "meta": {
       "seed": 42,

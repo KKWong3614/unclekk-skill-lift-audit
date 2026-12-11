@@ -1,0 +1,8 @@
+{
+  "status": "contaminated",
+  "hits": [
+    "D1 without-skill 条件仍加载了内置技能",
+    "A1 grader 依赖特定输出格式"
+  ],
+  "notes": "示例污染结论，仅用于演示降级提示"
+}

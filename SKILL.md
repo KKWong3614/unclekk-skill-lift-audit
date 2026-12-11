@@ -2,7 +2,7 @@
 name: unclekk-skill-lift-audit
 slug: unclekk-skill-lift-audit
 displayName: UncleKK Skill 增益真实性自检（你的Skill真有用吗？）
-version: 1.1.0
+version: 1.2.0
 summary: >
   用反事实打乱标签 + Holm 多重检验 + 留出集验证，对技能"增益 pp"效果声明做三档判定
   （可信/存疑·噪声/无法判定）的离线统计体检技能；fail-closed，证伪不背书。
@@ -67,9 +67,12 @@ python scripts/lift_audit.py --selftest     # 期望 SELFTEST PASS
 ## 三档判定（fail-closed）
 | 判定 | 条件（均满足/任一） | 措辞纪律 |
 |---|---|---|
-| **可信** | 决策集全量配对增益显著 且 留出集（未参与拟合/决策）也显著 且 打乱标签未触发噪声 | "该效果声明通过统计体检"，≠证明机制有效 |
+| **可信** | 决策集（不含留出集）配对增益显著 且 留出集（未参与拟合/决策）也显著 且 打乱标签未触发噪声 | "该效果声明通过统计体检"，≠证明机制有效 |
 | **存疑（噪声）** | 打乱标签后门控日志增益中位数 ≥ max(2pp, 0.5×日志增益) | "增益不可归因于技能"，≠"技能有害" |
 | **无法判定** | 样本 < min_runs / 缺字段 / 无显著正向证据 / 留出不显著 | fail-closed，不得硬算显著性 |
+
+> v1.2.0 口径修正：判可信的"决策集显著性"只用决策 cell（不含留出集），留出集保持独立确认；
+> 报告 `pooled` 字段是全量口径（含留出集，仅供参考），`pooled_decision` 才是决策口径。
 
 ## 最小示例（合成，A 组真增益）
 合法输入（**每单元每条件 ≥ min_runs=30** 才可能进入显著性判定）：
@@ -85,20 +88,22 @@ python scripts/lift_audit.py --selftest     # 期望 SELFTEST PASS
 ```
 > 上面 6 行只是**结构示意**（实际每个 task 需每条件 30 行）。少于 min_runs 会 fail-closed 判「无法判定」——
 > 这正是论文"每条件 ≤3 次运行导致 58% 单元不可能下降"的教训落地，不是脚本坏了。
-> 生成一份完整可跑的合成数据看判定：`python scripts/lift_audit.py --selftest`（内含三组）。
+>
+> **想直接跑通三态**：用 `templates/example-run/` 的成套样例（trials-trust/noise/unknown + 清单结论），
+> 命令见 [example-run/README.md](templates/example-run/README.md)；或 `python scripts/lift_audit.py --selftest`（内含三组合成数据）。
 
-**失败/存疑长什么样**（判「存疑（噪声）」时 `evidence` 节选，注意措辞——它说"不可归因"，不说"有害"）：
-```json
-{
-  "verdict": "存疑（噪声）",
-  "evidence": [
-    "打乱条件标签（消除技能效应）后，门控日志增益中位数仍达 13.3pp，≥ 阈值 max(2pp, 0.5×日志增益=4.6pp)",
-    "1000 次打乱中 99% 给出正增益（均值回归/选择偏差的指纹）",
-    "门控增益不可归因于技能本身（可能来自选择偏差/均值回归/过拟合）；这不是'技能有害'的断言"
-  ]
-}
-```
-判「无法判定」则是 fail-closed：`evidence` 会写明卡在哪一关（样本不足 / 缺字段 / 决策集增益本身不显著 / 留出不显著），**不会**硬算显著性。
+**失败/存疑长什么样**（v1.2.0 起附完整真实报告样例，数字照实，不再只给片段）：
+
+| 判定 | 完整报告样例 | 关键 `evidence`（真实产出） |
+|---|---|---|
+| 可信 | [report-trust.json](templates/example-run/report-trust.json) | 决策集配对增益显著 + 留出集独立确认 + 反事实未超阈值 |
+| **存疑（噪声）** | [report-noise.json](templates/example-run/report-noise.json) | "打乱条件标签后门控日志增益中位数 13.3pp ≥ 阈值 4.6pp；1000 次中 99% 正增益……增益不可归因，非'有害'" |
+| **无法判定** | [report-unknown.json](templates/example-run/report-unknown.json) | "fail-closed：50/50 单元每条件 run 数 < 30（论文 ≤3 次/条件是反面教材）" |
+
+每份报告均含完整字段：`meta`（版本/种子/阈值）、`data_quality`、`pooled`（全量，仅供参考）、`pooled_decision`（决策集，参与判定）、`multiple_testing`、`gate`、`holdout`、`verdict`、`evidence`、`disclaimer`、`control_group_cleanliness`。
+判「无法判定」则写明卡在哪一关（样本不足 / 缺字段 / 决策集不显著 / 留出不显著），**不会**硬算显著性。措辞纪律："存疑"说"不可归因"，不说"有害"。
+
+> 三份样例由 `templates/example-run/trials-*.json` 真实跑出，可照抄命令复现（见 [example-run/README.md](templates/example-run/README.md)）。
 
 ## 安全 / 依赖
 - **零三方依赖**：纯 Python 标准库（`random`/`csv`/`json`/`statistics`/`math`）。无 numpy/scipy。
@@ -149,12 +154,24 @@ python scripts/lift_audit.py --selftest     # 期望 SELFTEST PASS
 - **Q：和 skill-auditor / unclekk-skill-spec 什么区别？** A：它们审代码文档质量与规范合规；
   本技能只审"效果声明统计可信度"，互不替代（详见 `references/boundary.md`）。
 
-## 常见操作错误
-- ❌ 每条件只跑 1–5 次 run → 必判「无法判定」，不是脚本坏了，是 fail-closed 设计。
-- ❌ 忘传 `--with-label`/`--without-label`，输入列名是 `skill_a`/`skill_b` → 标签不匹配判「无法判定」。
-- ❌ 把 `--shuffles 0` 当"跳过反事实"用 → cf_median 为 None，判定仍走，但打乱证据缺失，结论偏弱。
-- ❌ 只跑一次判「可信」就宣布技能有效 → 「可信」只是"通过统计体检"，不等于证明技能有效（DISCLAIMER）。
-- ❌ 判「存疑（噪声）」时说成"技能有害" → 语义完全不同，措辞纪律见三档判定表。
+## 避坑清单（v1.2.0 汇总，动手前先看这张）
+
+> 把散落在 FAQ / 边界与风险 / 参数速查 / engineering-decisions 的误用点集中成一张表。
+
+| # | 坑 | 后果 | 正确做法 |
+|---|---|---|---|
+| 1 | 每条件只跑 1–5 次 run | 必判「无法判定」——fail-closed，不是脚本坏了 | 每单元每条件 ≥ `--min-runs`（默认 30）；见 example-run 三态样例 |
+| 2 | 列名不是 `--with-label`/`--without-label` 指定值（如 `skill_a`/`skill_b`） | 标签不匹配 → 无法构建单元 → 判「无法判定」 | 传 `--with-label skill_a --without-label skill_b` 对齐实际列名 |
+| 3 | 把 `--shuffles 0` 当"跳过反事实" | cf_median 为 None，打乱证据缺失，结论偏弱 | 用默认值 1000；要更快用较小值（如 200），别用 0 |
+| 4 | 把「可信」当成"证明技能有效" | 过度宣称，违背证伪不背书原则 | 「可信」= 通过统计体检，≠证明机制有效（见 DISCLAIMER） |
+| 5 | 把「存疑（噪声）」说成"技能有害" | 语义错误 | 只能说"增益不可归因于技能"（选择偏差/均值回归/过拟合） |
+| 6 | 以为 Holm 显著单元不达标就不能判可信 | 误读判定口径 | Holm 仅作任务级参考，不一票否决；全局以决策集配对 + 留出集显著性为准 |
+| 7 | 以为留出集参与了决策集显著性判定 | 口径误解 | v1.2.0 起 `dec_sig` 用 `pooled_decision`（不含留出）；`pooled` 含留出仅供参考 |
+| 8 | 只跑统计不看源码洁净度就背书 | 对照组污染（如 without 混入内置技能）→ 假增益 | 按 `templates/audit-checklist.md` 人工勾选，用 `--checklist-result` 接入报告 |
+| 9 | 传了 `--checklist-result` 但 status 写错（如 `"dirty"`） | 清单结论未采信，注明原因 | status 三选一：`clean`/`contaminated`/`unverifiable` |
+| 10 | 封顶/触底单元（with 或 without 全通过）计入增益证据 | 算术上不可能上升/下降的单元污染结论 | 脚本已自动单列 `capped_cells_with_all_pass`/`floored_cells`，不需手工处理，但读报告时要留意 |
+| 11 | 换 `--seed` 期望翻转判定 | 误以为随机性影响结论 | 种子只影响打乱/切分顺序，selftest 已验证 1–2026 结论一致；波动大说明效应本就在临界 |
+| 12 | 报告写不进 `--output` 就以为脚本崩了 | 误判失败 | v1.1.0 起写失败发中文警告 + 仍打印 stdout，可 `> report.json` 重定向保存 |
 
 ## 步数上限与兜底（fail-safe）
 ## 边界与风险（单列）
@@ -169,6 +186,14 @@ python scripts/lift_audit.py --selftest     # 期望 SELFTEST PASS
 - **安全面低-中**：读试验日志 + 产出报告；交付前过安全审计与独立复审，不越权写技能库、不联网。
 
 ## 变更记录
+- 1.2.0（2026-12-11，本地修订，未发布）：修一处真实方法学缺陷——留出集泄漏。
+  文档三处声称"决策集全量配对增益显著""留出集未参与拟合/决策"，但旧代码 dec_sig 用的是
+  `pooled_all`（含留出集），留出信息泄漏进决策判定、与声明自相矛盾。现改为 `pooled_decision`
+  （仅决策 cell）判显著性，`pooled` 保留全量口径仅供参考、不参与判定；报告新增 `pooled_decision`
+  字段，evidence 文案改"决策集（不含留出集）"。同步 SKILL.md / engineering-decisions.md 口径。
+  selftest 新增"决策集口径独立于留出集"回归，A/B/C + 缺字段 + 多种子全部无回归。
+  说明：本次评测报告（4.6/5）多处评语系串台（本技能纯离线、无归因/无 --cases/无网络重试），
+  且 v1.1.0 已处理过同分报告的四类短板；本版只修经代码证实的真实缺陷，不追串台项。
 - 1.0.0（2026-12-01）：初版。`scripts/lift_audit.py --selftest` 三档判定全对；
   多种子（1/7/123/999/2026）结论稳定；小样本 fail-closed 触发；dogfood 结果见 `references/dogfood-report.md`。
 - 1.0.1（2026-12-01，验收修订）：SKILL.md 明写"判效果声明可信度"定位；新增单列「边界与风险」段

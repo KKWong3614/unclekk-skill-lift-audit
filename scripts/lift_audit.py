@@ -33,7 +33,7 @@ import statistics
 import sys
 
 EPS = 1e-9
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 VERDICT_TRUST = "可信"
 VERDICT_SUSPECT = "存疑（噪声）"
 VERDICT_UNKNOWN = "无法判定"
@@ -357,6 +357,10 @@ def audit(rows, args):
     pooled_all = paired_stats(
         [x for c in usable for x in c["with"]],
         [x for c in usable for x in c["without"]])
+    # v1.2.0 修复：决策集显著性必须用「仅决策 cell」（不含留出集）的配对统计。
+    # 旧版 dec_sig 误用 pooled_all（含留出集），与文档三处"留出集未参与决策"自相矛盾，
+    # 且留出集信息泄漏进决策判定 → 独立性被破坏（评测"计算方法轻微自相矛盾"实锤）。
+    # 留出集切分在下方完成，故 pooled_decision 在切分后计算（此处先占位，见 decision_cells 之后）。
 
     # 4) 留出集：按任务切分（工程选择：cell 级留出，避免同单元拟合/决策泄漏）
     rng_split = random.Random(args.seed * 1000003 + 17)
@@ -366,6 +370,10 @@ def audit(rows, args):
     holdout_tasks = set(tasks[:n_hold]) if n_hold else set()
     decision_cells = [c for c in usable if c["task"] not in holdout_tasks]
     holdout_cells = [c for c in usable if c["task"] in holdout_tasks]
+    # v1.2.0：决策集显著性只用决策 cell（不含留出集），与"留出未参与决策"口径一致
+    pooled_decision = paired_stats(
+        [x for c in decision_cells for x in c["with"]],
+        [x for c in decision_cells for x in c["without"]])
 
     # 5) 门控 + 反事实（在决策 cell 上拟合，留出 cell 只应用）
     fit = fit_gate(decision_cells) if decision_cells else {"tau": None, "lift": -1.0, "selected": 0}
@@ -407,7 +415,8 @@ def audit(rows, args):
             "floored_cells_without_all_pass": floored,
             "flags": flags,
         },
-        "pooled": pooled_all,
+        "pooled": pooled_all,  # 全量口径（含留出集），仅作参考，不参与决策集显著性
+        "pooled_decision": pooled_decision,  # v1.2.0：决策集口径（不含留出集），dec_sig 用此
         "multiple_testing": {
             "method": "holm-bonferroni（单侧配对 z，按任务单元）",
             "cells_tested": len(pvals), "significant_cells": significant_cells,
@@ -443,13 +452,14 @@ def audit(rows, args):
         evidence.append("门控增益不可归因于技能本身（可能来自选择偏差/均值回归/过拟合）；这不是'技能有害'的断言")
     else:
         hold_sig = holdout_stats["p_one_sided"] is not None and holdout_stats["p_one_sided"] < args.alpha
-        dec_sig = pooled_all["p_one_sided"] is not None and pooled_all["p_one_sided"] < args.alpha
+        # v1.2.0：用决策集（不含留出集）判显著性，留出集保持独立确认角色
+        dec_sig = pooled_decision["p_one_sided"] is not None and pooled_decision["p_one_sided"] < args.alpha
         cf_ok = cf_median is None or cf_median < max(0.02, 0.5 * lift_log)
         if hold_sig and dec_sig and cf_ok:
             verdict = VERDICT_TRUST
-            evidence.append("决策集全量配对增益 %.1fpp（z=%.2f, p=%.3g < %.2f）" % (
-                (pooled_all["mean_diff"] or 0) * 100, pooled_all["z"] or 0, pooled_all["p_one_sided"],
-                args.alpha))
+            evidence.append("决策集（%d 单元，不含留出集）配对增益 %.1fpp（z=%.2f, p=%.3g < %.2f）" % (
+                len(decision_cells), (pooled_decision["mean_diff"] or 0) * 100,
+                pooled_decision["z"] or 0, pooled_decision["p_one_sided"], args.alpha))
             evidence.append("留出集（%d 单元，未参与拟合与决策）增益 %.1fpp，p=%.3g < %.2f，显著提升" % (
                 len(holdout_tasks), (holdout_stats["mean_diff"] or 0) * 100,
                 holdout_stats["p_one_sided"], args.alpha))
@@ -461,8 +471,8 @@ def audit(rows, args):
             # 按论文'留出运行无统计显著提升 → 增益很可能是噪声/过拟合'，判存疑而非可信。
             if dec_sig and (not hold_sig or not cf_ok):
                 verdict = VERDICT_SUSPECT
-                evidence.append("决策集全量增益 %.1fpp（p=%.3g < %.2f）显著，但独立确认失败——不能判可信" % (
-                    (pooled_all["mean_diff"] or 0) * 100, pooled_all["p_one_sided"], args.alpha))
+                evidence.append("决策集（不含留出集）增益 %.1fpp（p=%.3g < %.2f）显著，但独立确认失败——不能判可信" % (
+                    (pooled_decision["mean_diff"] or 0) * 100, pooled_decision["p_one_sided"], args.alpha))
                 if not hold_sig:
                     evidence.append("留出集（%d 单元，未参与拟合与决策）无显著提升（p=%s）——与论文'留出运行无统计显著提升'同理：日志改善疑似噪声/过拟合" % (
                         len(holdout_tasks),
@@ -473,7 +483,7 @@ def audit(rows, args):
                 verdict = VERDICT_UNKNOWN
                 reasons = []
                 if not dec_sig:
-                    reasons.append("决策集全量增益不显著（p=%.3g ≥ %.2f）" % (pooled_all["p_one_sided"] or 1, args.alpha))
+                    reasons.append("决策集（不含留出集）增益不显著（p=%.3g ≥ %.2f）" % (pooled_decision["p_one_sided"] or 1, args.alpha))
                 if not hold_sig:
                     reasons.append("留出集无显著提升（p=%s）" % (
                         "N/A" if holdout_stats["p_one_sided"] is None else round(holdout_stats["p_one_sided"], 4)))
@@ -637,6 +647,15 @@ def selftest():
     rep_bad = audit(bad, _Args(seed=42))
     ok &= rep_bad["verdict"] == VERDICT_UNKNOWN and "fail-closed" in " ".join(rep_bad["evidence"])
     results.append(("缺字段数据（无 run/score 完整性）", rep_bad["verdict"], VERDICT_UNKNOWN))
+
+    # v1.2.0 回归：决策集配对数必须小于全量配对数（留出集未被计入决策统计）
+    pd = rep_a["pooled_decision"]
+    check_dec = ("pooled_decision" in rep_a
+                 and pd["n_paired"] < rep_a["pooled"]["n_paired"]
+                 and pd["n_paired"] > 0)
+    ok &= bool(check_dec)
+    results.append(("决策集口径独立于留出集（v1.2.0）",
+                    "PASS" if check_dec else "FAIL", "PASS"))
 
     # 种子稳定性：A/B 组在 5 个审计种子下结论一致
     seed_ok = True

@@ -1,0 +1,89 @@
+{
+  "meta": {
+    "seed": 42,
+    "alpha": 0.05,
+    "min_runs": 30,
+    "holdout_frac": 0.2,
+    "shuffles": 1000,
+    "with_label": "with_skill",
+    "without_label": "without_skill",
+    "note": "阈值/最小样本/三档规则为工程实现，非论文结论（见 references/engineering-decisions.md）",
+    "script_version": "1.2.0"
+  },
+  "data_quality": {
+    "cells": 50,
+    "n_with_runs": 100,
+    "n_without_runs": 100,
+    "capped_cells_with_all_pass": [
+      "task_01",
+      "task_02",
+      "task_04",
+      "task_05",
+      "task_14",
+      "task_26",
+      "task_28",
+      "task_30",
+      "task_32",
+      "task_33",
+      "task_38",
+      "task_40",
+      "task_41",
+      "task_42",
+      "task_43",
+      "task_45",
+      "task_46"
+    ],
+    "floored_cells_without_all_pass": [
+      "task_36"
+    ],
+    "flags": []
+  },
+  "pooled": {
+    "n_paired": 100,
+    "mean_diff": 0.26,
+    "z": 3.763881996162077,
+    "p_one_sided": 8.3647925905872e-05
+  },
+  "pooled_decision": {
+    "n_paired": 80,
+    "mean_diff": 0.25,
+    "z": 3.1824841000670356,
+    "p_one_sided": 0.0007300876640167209
+  },
+  "multiple_testing": {
+    "method": "holm-bonferroni（单侧配对 z，按任务单元）",
+    "cells_tested": 50,
+    "significant_cells": 7,
+    "note": "computed_under_fail_closed=true：样本不足（每条件 < min_runs），本节统计量仅供参考，禁止据此推断；判定以 fail-closed「无法判定」为准"
+  },
+  "gate": {
+    "tau": 0.0,
+    "selected_decision_cells": 17,
+    "lift_log": 0.47058823529411764,
+    "cf_median": 0.38461538461538464,
+    "cf_mean": 0.372275390731989,
+    "cf_positive_frac": 1.0,
+    "note": "computed_under_fail_closed=true：样本不足（每条件 < min_runs），本节统计量仅供参考，禁止据此推断；判定以 fail-closed「无法判定」为准"
+  },
+  "holdout": {
+    "n_holdout_cells": 10,
+    "stats": {
+      "n_paired": 6,
+      "mean_diff": 0.6666666666666666,
+      "z": 3.1622776554249623,
+      "p_one_sided": 0.0007827011417518293
+    },
+    "note": "门控 τ 应用于留出单元",
+    "fail_closed_note": "computed_under_fail_closed=true：样本不足（每条件 < min_runs），本节统计量仅供参考，禁止据此推断；判定以 fail-closed「无法判定」为准"
+  },
+  "verdict": "无法判定",
+  "evidence": [
+    "fail-closed：样本不足——50/50 单元每条件 run 数 < 30（论文 ≤3 次/条件是反面教材；本技能要求 ≥30，工程值）",
+    "受影响单元示例: task_00, task_01, task_02, task_03, task_04, task_05, task_06, task_07, task_08, task_09"
+  ],
+  "disclaimer": "边界声明：本技能证伪不背书。'可信'=该效果声明通过统计体检，不等于证明技能机制有效；'存疑（噪声）'=增益不可归因于技能，不等于门控策略有害；'无法判定'=证据不足，不得硬算显著性。打乱标签反事实能揭穿检测不到效应时的虚假提升，但不能证明技能机制有效。合成数据验证只证明方法可跑通，未做真实数据复现。",
+  "control_group_cleanliness": {
+    "status": null,
+    "note": "未提供模式② 源码级排查结论（--checklist-result）；统计结论按未核查对照洁净度解读。"
+  }
+}

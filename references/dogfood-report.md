@@ -1,6 +1,6 @@
 # dogfood 验证报告（合成数据 A/B/C，数字照实）
 
-日期 2026-12-01 ｜ 脚本 `scripts/lift_audit.py` v1.0.3（当前 1.1.0，判定逻辑未变）｜ 解释器 Python 3.13.14（WorkBuddy 自带，零三方依赖）
+日期 2026-12-01 ｜ 脚本 `scripts/lift_audit.py` v1.0.3（当时"当前 1.1.0 判定逻辑未变"；**现为 v1.2.0，dec_sig 口径已修正为 pooled_decision 不含留出集，见 SKILL.md 变更记录；下列数字为 v1.0.3 原文照录、A/B/C 判定结论在 v1.2.0 复跑无回归**）｜ 解释器 Python 3.13.14（WorkBuddy 自带，零三方依赖）
 参数：`--min-runs 30 --alpha 0.05 --seed 42 --holdout-frac 0.2 --shuffles 1000`
 
 ## 合成数据定义（各组合成器内置于 lift_audit.py --selftest）
